@@ -32,15 +32,13 @@ class AdminPanelConfig(AppConfig):
             'collectstatic' in sys.argv,
         ])
         
-        # Only start scheduler when running the server.
+        # Only start scheduler when running a long-lived server process.
         # Defer DB access until after AppConfig.ready() finishes — querying
         # ReportScheduleConfig here triggers Django's APPS_NOT_READY warning.
-        if not is_management_command and (
-            'runserver' in sys.argv or 
-            'gunicorn' in sys.argv or 
-            'uwsgi' in sys.argv or
-            os.environ.get('RUN_MAIN') == 'true'  # Django auto-reload check
-        ):
+        #
+        # Django StatReloader loads apps twice (parent + child). Only the child
+        # has RUN_MAIN=true; starting in the parent duplicates every scheduled job.
+        if not is_management_command and self._should_start_scheduler(sys.argv):
             threading.Thread(
                 target=self._start_scheduler_when_apps_ready,
                 name='admin-panel-scheduler-start',
@@ -53,6 +51,20 @@ class AdminPanelConfig(AppConfig):
             initialize_performance_helpers()
         except Exception as e:
             logger.error(f"Failed to initialize performance helpers: {str(e)}", exc_info=True)
+
+    @staticmethod
+    def _should_start_scheduler(argv):
+        """Return True only for the actual server worker process."""
+        if 'gunicorn' in argv or 'uwsgi' in argv:
+            return True
+        if any(name in (argv[0] if argv else '') for name in ('gunicorn', 'uwsgi')):
+            return True
+        if 'runserver' in argv:
+            # --noreload: single process, no RUN_MAIN. Autoreload: child only.
+            if '--noreload' in argv:
+                return True
+            return os.environ.get('RUN_MAIN') == 'true'
+        return os.environ.get('RUN_MAIN') == 'true' or os.environ.get('START_SCHEDULER') == 'true'
 
     @staticmethod
     def _start_scheduler_when_apps_ready():
