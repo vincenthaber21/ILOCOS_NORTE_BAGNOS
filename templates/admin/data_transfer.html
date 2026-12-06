@@ -1,0 +1,777 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  .dt-wrap { max-width: 980px; }
+  .dt-hero {
+    background: linear-gradient(135deg, #1a1a1a 0%, #333 55%, #ED1C24 160%);
+    color: #fff;
+    border-radius: 10px;
+    padding: 22px 26px;
+    margin-bottom: 22px;
+  }
+  .dt-hero h1 { margin: 0 0 8px; font-size: 1.45rem; color: #fff; }
+  .dt-hero p { margin: 0; opacity: 0.9; font-size: 0.95rem; max-width: 640px; }
+  .dt-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 800px) {
+    .dt-grid { grid-template-columns: 1fr; }
+  }
+  .dt-card {
+    background: var(--body-bg, #fff);
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 8px;
+    padding: 18px 20px;
+  }
+  .dt-card h2 {
+    margin: 0 0 6px;
+    font-size: 1.15rem;
+  }
+  .dt-card .hint {
+    color: var(--body-quiet-color, #666);
+    font-size: 0.88rem;
+    margin: 0 0 14px;
+  }
+  .dt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 14px;
+  }
+  .dt-btn {
+    display: inline-block;
+    border: none;
+    border-radius: 4px;
+    padding: 10px 18px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 0.92rem;
+  }
+  .dt-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .dt-btn-primary { background: #ED1C24; color: #fff; }
+  .dt-btn-primary:hover:not(:disabled) { background: #d96f12; color: #fff; }
+  .dt-btn-secondary { background: #417690; color: #fff; }
+  .dt-btn-secondary:hover:not(:disabled) { background: #205067; color: #fff; }
+  .dt-btn-muted { background: #888; color: #fff; }
+  .dt-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .dt-table th, .dt-table td {
+    border-bottom: 1px solid var(--border-color, #e5e5e5);
+    padding: 8px 6px;
+    text-align: left;
+  }
+  .dt-table th { font-weight: 600; }
+  .dt-group-title {
+    margin: 18px 0 8px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #ED1C24;
+  }
+  .dt-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 3px;
+    background: #eee;
+    color: #444;
+  }
+  .dt-badge-ok { background: #e8f5e9; color: #2e7d32; }
+  .dt-badge-err { background: #fdecea; color: #c62828; }
+  .dt-badge-skip { background: #f5f5f5; color: #666; }
+  .dt-results {
+    margin-top: 18px;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .dt-results[hidden] { display: none !important; }
+  .dt-check-all { margin-bottom: 10px; font-size: 0.9rem; }
+  .dt-format label { margin-right: 12px; font-size: 0.9rem; }
+  .dt-file { margin-top: 8px; }
+  .dt-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px;
+    margin: 12px 0 16px;
+  }
+  .dt-stat {
+    background: #f7f7f7;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .dt-stat .label {
+    display: block;
+    font-size: 0.75rem;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .dt-stat .value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #222;
+  }
+  .dt-flash {
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 0.92rem;
+  }
+  .dt-flash-success { background: #e8f5e9; color: #1b5e20; border: 1px solid #c8e6c9; }
+  .dt-flash-info { background: #e3f2fd; color: #0d47a1; border: 1px solid #bbdefb; }
+  .dt-flash-warning { background: #fff8e1; color: #e65100; border: 1px solid #ffe082; }
+  .dt-flash-error { background: #fdecea; color: #b71c1c; border: 1px solid #f5c6cb; }
+
+  .dt-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(17, 17, 17, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .dt-overlay.is-open { display: flex; }
+  .dt-overlay-card {
+    background: #fff;
+    color: #222;
+    border-radius: 12px;
+    width: min(420px, 100%);
+    padding: 28px 24px 22px;
+    text-align: center;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  }
+  .dt-spinner {
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 16px;
+    border: 4px solid #eee;
+    border-top-color: #ED1C24;
+    border-radius: 50%;
+    animation: dt-spin 0.85s linear infinite;
+  }
+  @keyframes dt-spin { to { transform: rotate(360deg); } }
+  .dt-overlay-card h3 {
+    margin: 0 0 8px;
+    font-size: 1.15rem;
+  }
+  .dt-overlay-card p {
+    margin: 0;
+    color: #555;
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+  .dt-overlay-steps {
+    list-style: none;
+    margin: 16px 0 0;
+    padding: 0;
+    text-align: left;
+    font-size: 0.86rem;
+  }
+  .dt-overlay-steps li {
+    padding: 5px 0 5px 22px;
+    position: relative;
+    color: #999;
+  }
+  .dt-overlay-steps li::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 11px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ddd;
+  }
+  .dt-overlay-steps li.is-active {
+    color: #222;
+    font-weight: 600;
+  }
+  .dt-overlay-steps li.is-active::before {
+    background: #ED1C24;
+    box-shadow: 0 0 0 3px rgba(237, 28, 36, 0.2);
+  }
+  .dt-overlay-steps li.is-done {
+    color: #2e7d32;
+  }
+  .dt-overlay-steps li.is-done::before {
+    background: #2e7d32;
+  }
+  .dt-elapsed {
+    margin-top: 14px;
+    font-size: 0.8rem;
+    color: #888;
+  }
+</style>
+
+<div class="dt-wrap">
+  <div class="dt-hero">
+    <h1>Export / Import all database data</h1>
+    <p>
+      Full backup of the database across all services: store &amp; kiosk, inventory, members,
+      sales &amp; revenue, <strong>share capital</strong>, <strong>savings</strong>,
+      <strong>palay trade</strong>, <strong>loans</strong>, mobile QR, ingestion,
+      plus <strong>media files</strong> (logos, product images, loan documents).
+      Download as a ZIP, then upload the same ZIP to restore on another machine or after a reset.
+    </p>
+    <p style="margin-top:10px;opacity:0.85;font-size:0.85rem;">
+      Total table rows currently selected:
+      <strong id="dt-total-rows">{{ total_rows }}</strong>
+    </p>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" id="dt-form"
+        action="{% url 'admin_data_transfer' %}"
+        data-url="{% url 'admin_data_transfer' %}">
+    {% csrf_token %}
+
+    <div class="dt-grid">
+      <div class="dt-card">
+        <h2>1. Export all data</h2>
+        <p class="hint">
+          Builds a <strong>clean, import-ready</strong> ZIP: one CSV/Excel file per selected
+          table (loans, savings, share capital, palay trade, mobile QR, etc.), blank rows
+          removed, checksums in <code>manifest.json</code>, plus optional <code>media/</code>.
+        </p>
+        <div class="dt-format">
+          <label><input type="radio" name="file_format" value="csv" checked> CSV (recommended)</label>
+          <label><input type="radio" name="file_format" value="xlsx"> Excel (XLSX)</label>
+        </div>
+        <p class="hint" style="margin-top:8px;">
+          Prefer CSV for the cleanest restore. Re-download a fresh ZIP after updates before importing.
+        </p>
+        <label style="display:block;margin-top:10px;font-size:0.9rem;">
+          <input type="checkbox" name="include_media" value="1" checked>
+          Include media files (store logo, product images, barcodes)
+        </label>
+        <div class="dt-actions">
+          <button type="submit" name="dt_action" value="export" class="dt-btn dt-btn-primary" id="dt-export-btn">
+            Download clean ZIP backup
+          </button>
+        </div>
+      </div>
+
+      <div class="dt-card">
+        <h2>2. Import all data</h2>
+        <p class="hint">
+          Safe restore from a ZIP exported on this page.
+          Always run <strong>Dry-run</strong> first. For a real restore, uncheck Dry-run and
+          confirm writes. Use <strong>Clean replace</strong> only when you want selected
+          tables emptied before import.
+        </p>
+        <div class="dt-file">
+          <input type="file" name="import_file" id="dt-import-file" accept=".zip,application/zip">
+        </div>
+        <label style="display:block;margin-top:10px;font-size:0.9rem;">
+          <input type="checkbox" name="dry_run" value="1" checked id="dt-dry-run">
+          Dry-run only (quick validate — no database writes)
+        </label>
+        <label style="display:block;margin-top:6px;font-size:0.9rem;">
+          <input type="checkbox" name="restore_media" value="1" checked id="dt-restore-media">
+          Restore media files (logo &amp; product images)
+        </label>
+        <label style="display:block;margin-top:6px;font-size:0.9rem;color:#b71c1c;">
+          <input type="checkbox" name="clear_before_import" value="1" id="dt-clear-before">
+          Clean replace — delete selected table rows before import
+        </label>
+        <label style="display:none;margin-top:6px;font-size:0.9rem;" id="dt-confirm-wrap">
+          <input type="checkbox" name="confirm_write" value="1" id="dt-confirm-write">
+          I understand this will write to the live database
+        </label>
+        <div class="dt-actions">
+          <button type="submit" name="dt_action" value="import" class="dt-btn dt-btn-secondary" id="dt-import-btn">
+            Import from ZIP
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dt-card">
+      <h2>Tables included</h2>
+      <p class="hint">Uncheck any table you want to skip for this export or import.</p>
+      <div class="dt-check-all">
+        <label>
+          <input type="checkbox" id="dt-toggle-all" checked>
+          Select / deselect all
+        </label>
+      </div>
+
+      {% for group_name, rows in groups.items %}
+        <div class="dt-group-title">{{ group_name }}</div>
+        <table class="dt-table">
+          <thead>
+            <tr>
+              <th style="width:36px;"></th>
+              <th>Table</th>
+              <th>Rows</th>
+              <th>Import?</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr data-ds-key="{{ row.key }}">
+              <td>
+                <input type="checkbox" name="datasets" value="{{ row.key }}" class="dt-ds" checked>
+              </td>
+              <td>{{ row.label }}</td>
+              <td class="dt-row-count">{{ row.count }}</td>
+              <td>
+                {% if row.importable %}
+                  <span class="dt-badge dt-badge-ok">Import + Export</span>
+                {% else %}
+                  <span class="dt-badge dt-badge-skip">Export only</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endfor %}
+    </div>
+  </form>
+
+  <div class="dt-results" id="dt-results"{% if not import_results %} hidden{% endif %}>
+    <h2 style="margin-top:0;">Import results — what happened to the data</h2>
+    <div id="dt-flash" class="dt-flash{% if import_summary %} dt-flash-{{ import_summary.level }}{% endif %}"{% if not import_summary %} hidden{% endif %}>
+      {% if import_summary %}{{ import_summary.message }}{% endif %}
+    </div>
+    <div class="dt-summary" id="dt-summary">
+      {% if import_summary %}
+      <div class="dt-stat"><span class="label">OK tables</span><span class="value">{{ import_summary.ok }}</span></div>
+      <div class="dt-stat"><span class="label">Errors</span><span class="value">{{ import_summary.error }}</span></div>
+      <div class="dt-stat"><span class="label">Skipped</span><span class="value">{{ import_summary.skipped }}</span></div>
+      <div class="dt-stat"><span class="label">New rows</span><span class="value">{{ import_summary.totals.new }}</span></div>
+      <div class="dt-stat"><span class="label">Updated</span><span class="value">{{ import_summary.totals.update }}</span></div>
+      <div class="dt-stat"><span class="label">Row errors</span><span class="value">{{ import_summary.totals.error }}</span></div>
+      {% endif %}
+    </div>
+    <table class="dt-table">
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th>Status</th>
+          <th>New</th>
+          <th>Updated</th>
+          <th>Skipped</th>
+          <th>Errors</th>
+          <th>Message</th>
+        </tr>
+      </thead>
+      <tbody id="dt-results-body">
+        {% for r in import_results %}
+        <tr>
+          <td>{{ r.label }}</td>
+          <td>
+            {% if r.status == 'ok' or r.status == 'dry_run_ok' %}
+              <span class="dt-badge dt-badge-ok">{{ r.status }}</span>
+            {% elif r.status == 'error' %}
+              <span class="dt-badge dt-badge-err">error</span>
+            {% else %}
+              <span class="dt-badge dt-badge-skip">{{ r.status }}</span>
+            {% endif %}
+          </td>
+          <td>{{ r.totals.new|default:"—" }}</td>
+          <td>{{ r.totals.update|default:"—" }}</td>
+          <td>{{ r.totals.skip|default:"—" }}</td>
+          <td>{{ r.totals.error|default:"—" }}</td>
+          <td style="max-width:280px;word-break:break-word;">{{ r.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <p style="margin-top:18px;">
+    <a href="{% url 'admin:index' %}">&larr; Back to admin home</a>
+  </p>
+</div>
+
+<div class="dt-overlay" id="dt-overlay" aria-live="polite" aria-busy="false">
+  <div class="dt-overlay-card">
+    <div class="dt-spinner" aria-hidden="true"></div>
+    <h3 id="dt-overlay-title">Importing data…</h3>
+    <p id="dt-overlay-msg">Please wait. Do not close or refresh this page.</p>
+    <ul class="dt-overlay-steps" id="dt-overlay-steps">
+      <li data-step="0">Upload received — starting fast import</li>
+      <li data-step="1">Importing tables (bulk, FK-safe order)</li>
+      <li data-step="2">Restoring media files</li>
+      <li data-step="3">Building results summary</li>
+    </ul>
+    <div class="dt-elapsed" id="dt-elapsed">Elapsed: 0s</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('dt-form');
+  var toggle = document.getElementById('dt-toggle-all');
+  var overlay = document.getElementById('dt-overlay');
+  var overlayTitle = document.getElementById('dt-overlay-title');
+  var overlayMsg = document.getElementById('dt-overlay-msg');
+  var overlaySteps = document.getElementById('dt-overlay-steps');
+  var elapsedEl = document.getElementById('dt-elapsed');
+  var importBtn = document.getElementById('dt-import-btn');
+  var exportBtn = document.getElementById('dt-export-btn');
+  var importFile = document.getElementById('dt-import-file');
+  var resultsPanel = document.getElementById('dt-results');
+  var resultsBody = document.getElementById('dt-results-body');
+  var summaryEl = document.getElementById('dt-summary');
+  var flashEl = document.getElementById('dt-flash');
+  var totalRowsEl = document.getElementById('dt-total-rows');
+  var stepTimer = null;
+  var elapsedTimer = null;
+  var startedAt = 0;
+  var currentAction = null;
+
+  if (toggle) {
+    toggle.addEventListener('change', function () {
+      document.querySelectorAll('.dt-ds').forEach(function (cb) {
+        cb.checked = toggle.checked;
+      });
+    });
+  }
+
+  function setBusy(busy) {
+    if (importBtn) importBtn.disabled = busy;
+    if (exportBtn) exportBtn.disabled = busy;
+    overlay.setAttribute('aria-busy', busy ? 'true' : 'false');
+  }
+
+  function setStep(activeIndex) {
+    if (!overlaySteps) return;
+    Array.prototype.forEach.call(overlaySteps.children, function (li, idx) {
+      li.classList.remove('is-active', 'is-done');
+      if (idx < activeIndex) li.classList.add('is-done');
+      else if (idx === activeIndex) li.classList.add('is-active');
+    });
+  }
+
+  function showOverlay(kind) {
+    currentAction = kind;
+    startedAt = Date.now();
+    if (kind === 'import') {
+      overlayTitle.textContent = 'Importing data…';
+      overlayMsg.textContent = 'Fast import is running on the server. Large backups can take a few minutes — do not close this page.';
+      overlaySteps.style.display = '';
+      // Stay on "importing tables" until the server responds; only mark earlier steps done.
+      setStep(1);
+      clearInterval(stepTimer);
+      stepTimer = null;
+    } else {
+      overlayTitle.textContent = 'Preparing ZIP backup…';
+      overlayMsg.textContent = 'Building export files and packing media. Download will start shortly.';
+      overlaySteps.style.display = 'none';
+    }
+    elapsedEl.textContent = 'Elapsed: 0s';
+    clearInterval(elapsedTimer);
+    elapsedTimer = setInterval(function () {
+      var secs = Math.floor((Date.now() - startedAt) / 1000);
+      elapsedEl.textContent = 'Elapsed: ' + secs + 's'
+        + (secs >= 60 ? ' (' + Math.floor(secs / 60) + 'm ' + (secs % 60) + 's)' : '');
+      if (kind === 'import' && secs >= 20) {
+        overlayMsg.textContent = 'Still importing tables… ' + secs + 's elapsed. This is normal for full backups.';
+      }
+    }, 500);
+    overlay.classList.add('is-open');
+    setBusy(true);
+  }
+
+  function hideOverlay() {
+    overlay.classList.remove('is-open');
+    clearInterval(stepTimer);
+    clearInterval(elapsedTimer);
+    setBusy(false);
+    currentAction = null;
+  }
+
+  function badgeHtml(status) {
+    if (status === 'ok' || status === 'dry_run_ok' || status === 'cleared') {
+      return '<span class="dt-badge dt-badge-ok">' + status + '</span>';
+    }
+    if (status === 'error') {
+      return '<span class="dt-badge dt-badge-err">error</span>';
+    }
+    if (status === 'warning') {
+      return '<span class="dt-badge dt-badge-skip">warning</span>';
+    }
+    return '<span class="dt-badge dt-badge-skip">' + (status || '—') + '</span>';
+  }
+
+  function cell(val) {
+    if (val === 0) return '0';
+    return (val === undefined || val === null || val === '') ? '—' : String(val);
+  }
+
+  function escapeHtml(text) {
+    var d = document.createElement('div');
+    d.textContent = text == null ? '' : String(text);
+    return d.innerHTML;
+  }
+
+  function renderResults(payload) {
+    var results = payload.results || [];
+    var summary = payload.summary || {};
+    var totals = summary.totals || {};
+    var level = summary.level || (payload.ok ? 'success' : 'error');
+    var message = payload.message || summary.message || '';
+
+    var flashLevel = 'error';
+    if (level === 'success' || level === 'info' || level === 'warning') flashLevel = level;
+    else if (payload.ok) flashLevel = 'success';
+    flashEl.hidden = !message;
+    flashEl.className = 'dt-flash dt-flash-' + flashLevel;
+    flashEl.textContent = message;
+
+    summaryEl.innerHTML =
+      '<div class="dt-stat"><span class="label">OK tables</span><span class="value">' + cell(summary.ok) + '</span></div>' +
+      '<div class="dt-stat"><span class="label">Errors</span><span class="value">' + cell(summary.error) + '</span></div>' +
+      '<div class="dt-stat"><span class="label">Skipped</span><span class="value">' + cell(summary.skipped) + '</span></div>' +
+      '<div class="dt-stat"><span class="label">New rows</span><span class="value">' + cell(totals.new) + '</span></div>' +
+      '<div class="dt-stat"><span class="label">Updated</span><span class="value">' + cell(totals.update) + '</span></div>' +
+      '<div class="dt-stat"><span class="label">Row errors</span><span class="value">' + cell(totals.error) + '</span></div>';
+
+    var html = '';
+    results.forEach(function (r) {
+      var t = r.totals || {};
+      html += '<tr>' +
+        '<td>' + escapeHtml(r.label) + '</td>' +
+        '<td>' + badgeHtml(r.status) + '</td>' +
+        '<td>' + cell(t.new) + '</td>' +
+        '<td>' + cell(t.update) + '</td>' +
+        '<td>' + cell(t.skip) + '</td>' +
+        '<td>' + cell(t.error) + '</td>' +
+        '<td style="max-width:280px;word-break:break-word;">' + escapeHtml(r.message) + '</td>' +
+        '</tr>';
+    });
+    resultsBody.innerHTML = html || '<tr><td colspan="7">No results returned.</td></tr>';
+    resultsPanel.hidden = false;
+    resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    if (typeof payload.total_rows === 'number' && totalRowsEl) {
+      totalRowsEl.textContent = String(payload.total_rows);
+    }
+    if (payload.datasets && payload.datasets.length) {
+      payload.datasets.forEach(function (ds) {
+        var row = document.querySelector('tr[data-ds-key="' + ds.key + '"] .dt-row-count');
+        if (row) row.textContent = String(ds.count);
+      });
+    }
+  }
+
+  function csrfToken() {
+    var input = form.querySelector('input[name="csrfmiddlewaretoken"]');
+    return input ? input.value : '';
+  }
+
+  function postUrl() {
+    return form.getAttribute('data-url')
+      || form.getAttribute('action')
+      || window.location.pathname;
+  }
+
+  function showError(message) {
+    flashEl.hidden = false;
+    flashEl.className = 'dt-flash dt-flash-error';
+    flashEl.textContent = message || 'Request failed.';
+    resultsPanel.hidden = false;
+    resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function filenameFromDisposition(header, fallback) {
+    if (!header) return fallback;
+    var utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
+    if (utf && utf[1]) {
+      try { return decodeURIComponent(utf[1]); } catch (e) { /* ignore */ }
+    }
+    var plain = /filename="?([^";]+)"?/i.exec(header);
+    return (plain && plain[1]) ? plain[1] : fallback;
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    var url = window.URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'coop_kiosk_full_backup.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { window.URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function runExport() {
+    showOverlay('export');
+    var data = new FormData(form);
+    data.set('dt_action', 'export');
+    data.delete('import_file');
+
+    fetch(postUrl(), {
+      method: 'POST',
+      body: data,
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRFToken': csrfToken()
+      }
+    })
+      .then(function (res) {
+        var ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok) {
+          if (ct.indexOf('application/json') !== -1) {
+            return res.json().then(function (body) {
+              throw new Error((body && body.message) || ('Export failed (HTTP ' + res.status + ').'));
+            });
+          }
+          throw new Error('Export failed (HTTP ' + res.status + '). Try again or uncheck media.');
+        }
+        if (ct.indexOf('application/zip') === -1 && ct.indexOf('application/octet-stream') === -1) {
+          throw new Error('Server did not return a ZIP file. Refresh the page and try again.');
+        }
+        var filename = res.headers.get('X-Export-Filename')
+          || filenameFromDisposition(res.headers.get('Content-Disposition'), 'coop_kiosk_full_backup.zip');
+        return res.blob().then(function (blob) {
+          return { blob: blob, filename: filename };
+        });
+      })
+      .then(function (pack) {
+        hideOverlay();
+        triggerBlobDownload(pack.blob, pack.filename);
+        flashEl.hidden = false;
+        flashEl.className = 'dt-flash dt-flash-success';
+        flashEl.textContent = 'Clean export ready — downloading ' + pack.filename + '. Use Dry-run on import before writing.';
+        resultsPanel.hidden = false;
+        resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      })
+      .catch(function (err) {
+        hideOverlay();
+        showError(err && err.message ? err.message : 'Export failed.');
+      });
+  }
+
+  var dryRunCb = document.getElementById('dt-dry-run');
+  var confirmWrap = document.getElementById('dt-confirm-wrap');
+  var confirmWrite = document.getElementById('dt-confirm-write');
+  var clearBefore = document.getElementById('dt-clear-before');
+
+  function syncSafetyUi() {
+    var isDry = !dryRunCb || dryRunCb.checked;
+    if (confirmWrap) confirmWrap.style.display = isDry ? 'none' : 'block';
+    if (isDry && confirmWrite) confirmWrite.checked = false;
+  }
+  if (dryRunCb) {
+    dryRunCb.addEventListener('change', syncSafetyUi);
+    syncSafetyUi();
+  }
+
+  function runImport() {
+    if (!importFile || !importFile.files || !importFile.files.length) {
+      alert('Please choose a ZIP file to import.');
+      return;
+    }
+
+    var isDry = dryRunCb && dryRunCb.checked;
+    if (!isDry) {
+      if (!confirmWrite || !confirmWrite.checked) {
+        alert('For safety, check “I understand this will write to the live database”, or keep Dry-run enabled.');
+        return;
+      }
+      if (clearBefore && clearBefore.checked) {
+        var okClear = window.confirm(
+          'Clean replace will DELETE all rows in the selected tables before importing.\n\nThis cannot be undone. Continue?'
+        );
+        if (!okClear) return;
+      } else {
+        var okWrite = window.confirm(
+          'This will write imported data into the live database.\n\nDid you already run a successful dry-run? Continue?'
+        );
+        if (!okWrite) return;
+      }
+    }
+
+    showOverlay('import');
+    setStep(1);
+
+    var data = new FormData(form);
+    data.set('dt_action', 'import');
+    if (!isDry && confirmWrite && confirmWrite.checked) {
+      data.set('confirm_write', '1');
+    }
+
+    fetch(postUrl(), {
+      method: 'POST',
+      body: data,
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+        'X-CSRFToken': csrfToken()
+      }
+    })
+      .then(function (res) {
+        var ct = (res.headers.get('content-type') || '');
+        if (ct.indexOf('application/json') === -1) {
+          throw new Error('Server returned a non-JSON response (HTTP ' + res.status + ').');
+        }
+        return res.json().then(function (body) {
+          return { okHttp: res.ok, status: res.status, body: body };
+        });
+      })
+      .then(function (pack) {
+        setStep(3);
+        if (!pack.body) throw new Error('Empty response from server.');
+        if (!pack.okHttp && !pack.body.results) {
+          throw new Error(pack.body.message || ('Import failed (HTTP ' + pack.status + ').'));
+        }
+        hideOverlay();
+        renderResults(pack.body);
+      })
+      .catch(function (err) {
+        hideOverlay();
+        showError(err && err.message ? err.message : 'Import failed.');
+      });
+  }
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var submitter = ev.submitter || document.activeElement;
+    var action = (submitter && submitter.getAttribute && submitter.getAttribute('value'))
+      || (submitter && submitter.value)
+      || 'export';
+
+    if (action === 'export') {
+      runExport();
+      return;
+    }
+    if (action === 'import') {
+      runImport();
+    }
+  });
+
+  // If server rendered results (non-AJAX fallback), scroll to them.
+  {% if import_results %}
+  setTimeout(function () {
+    resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+  {% endif %}
+})();
+</script>
+{% endblock %}
