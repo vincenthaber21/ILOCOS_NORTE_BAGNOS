@@ -9,8 +9,11 @@ import {
   Alert,
   TouchableOpacity,
   Modal,
+  Platform,
+  StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { accountService } from '../services/api';
 import { colors } from '../constants/colors';
@@ -27,6 +30,11 @@ const REFUND_REASONS = [
 ];
 
 export default function TransactionsScreen() {
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0,
+  );
   const [transactions, setTransactions] = useState([]);
   const [balanceTransactions, setBalanceTransactions] = useState([]);
   const [allTransactions, setAllTransactions] = useState([]);
@@ -806,7 +814,7 @@ export default function TransactionsScreen() {
   };
 
   const renderFilterTabs = () => (
-    <View style={styles.filterRow}>
+    <View style={[styles.filterRow, { paddingTop: topInset + 12 }]}>
       {['all', 'purchases', 'transfers'].map((tab) => {
         const labels = { all: 'All', purchases: 'Purchases', transfers: 'Transfers' };
         const icons  = { all: 'list-outline', purchases: 'cart-outline', transfers: 'swap-horizontal-outline' };
@@ -941,7 +949,7 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingBottom: 12,
     gap: 8,
     backgroundColor: '#fff',
     borderBottomWidth: 1,

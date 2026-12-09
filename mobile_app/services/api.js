@@ -1,7 +1,14 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL, API_ENDPOINTS } from '../config';
-import { getEffectiveApiBase } from '../utils/apiBase';
+import {
+  getEffectiveApiBase,
+  getCachedSessionId,
+  setCachedSessionId,
+  invalidateSessionCache,
+  warmConnectionCaches,
+} from '../utils/apiBase';
+import { pingServer, FAST_REQUEST_TIMEOUT_MS, FAST_PING_TIMEOUT_MS } from '../utils/fastConnect';
 
 // Connection state management - start optimistic
 let connectionState = {
@@ -20,32 +27,19 @@ let isProcessingQueue = false;
 // Separate connection monitoring tunnel
 let connectionMonitorInterval = null;
 let isMonitoring = false;
-const MONITOR_INTERVAL = 10000; // Check every 10 seconds
+const MONITOR_INTERVAL = 30000; // Background ping every 30s (was 10s)
 const MAX_CONSECUTIVE_FAILURES = 3; // Only mark offline after 3 consecutive failures
+const RECENT_OK_MS = 45000; // Skip pre-login probe if we succeeded recently
 
-// Create axios instance with default config
-// Use dynamic baseURL to handle connection issues better
-const getBaseURL = () => {
-  // Always use the configured API_BASE_URL
-  return API_BASE_URL;
-};
+// Sync fallback for error messages; real requests resolve via getEffectiveApiBase().
+const getBaseURL = () => API_BASE_URL;
 
-// Enhanced timeout based on connection quality
-const getTimeout = () => {
-  switch (connectionState.quality) {
-    case 'excellent':
-      return 15000;
-    case 'good':
-      return 20000;
-    case 'poor':
-      return 30000;
-    default:
-      return 25000;
-  }
-};
+// Tight timeouts for Tailscale Funnel HTTPS (old Cloudflare values were 20–45s)
+const getTimeout = () =>
+  FAST_REQUEST_TIMEOUT_MS[connectionState.quality] || FAST_REQUEST_TIMEOUT_MS.default;
 
 const api = axios.create({
-  baseURL: getBaseURL(),
+  baseURL: API_BASE_URL,
   timeout: getTimeout(),
   withCredentials: true, // Important for session cookies
   headers: {
@@ -107,21 +101,39 @@ function updateConnectionQuality(latency, success) {
   connectionState.lastCheck = Date.now();
 }
 
-// Add request interceptor to include session cookie and update timeout
+// Resolve server URL + attach session cookie on every request (RN has no browser cookie jar)
+// Uses in-memory caches so we do not hit AsyncStorage on every call.
 api.interceptors.request.use(
   async (config) => {
-    // Update timeout based on connection quality
-    config.timeout = getTimeout();
-    
-    // Add timestamp for latency measurement
+    config.timeout = config.timeout || getTimeout();
     config.metadata = { startTime: Date.now() };
-    
-    // Session cookies are handled automatically by axios with withCredentials
+
+    try {
+      const base = await getEffectiveApiBase();
+      if (base) config.baseURL = base;
+    } catch {
+      config.baseURL = API_BASE_URL;
+    }
+
+    try {
+      const sessionId = await getCachedSessionId();
+      if (sessionId) {
+        const headers = config.headers || {};
+        const existing = headers.Cookie || headers.cookie || '';
+        if (!String(existing).includes('sessionid=')) {
+          headers.Cookie = existing
+            ? `${existing}; sessionid=${sessionId}`
+            : `sessionid=${sessionId}`;
+          config.headers = headers;
+        }
+      }
+    } catch {
+      // proceed without cookie
+    }
+
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Add response interceptor for error handling and connection quality tracking
@@ -185,259 +197,90 @@ api.interceptors.response.use(
   }
 );
 
-// Enhanced retry function with exponential backoff
-async function retryRequest(requestFn, maxRetries = 3, baseDelay = 1000) {
+// Lean retry — fewer attempts, shorter backoff (was 3 retries × 1–4s)
+async function retryRequest(requestFn, maxRetries = 1, baseDelay = 400) {
   let lastError;
-  
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await requestFn();
     } catch (error) {
       lastError = error;
-      
-      // Don't retry on client errors (4xx) except 408 (timeout)
+
       if (error.response?.status >= 400 && error.response?.status < 500 && error.response?.status !== 408) {
         throw error;
       }
-      
-      // Don't retry if we've exhausted attempts
-      if (attempt >= maxRetries) {
-        throw error;
-      }
-      
-      // Calculate exponential backoff delay
-      const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000; // Add jitter
-      await new Promise(resolve => setTimeout(resolve, delay));
+      if (attempt >= maxRetries) throw error;
+
+      const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 200;
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
-  
+
   throw lastError;
 }
 
-// Lightweight connection test - just checks if server responds
-const quickConnectionTest = async (timeout = 5000) => {
-  const baseURL = getBaseURL();
-  const startTime = Date.now();
-  
-  try {
-    // Try health endpoint first (lightweight)
-    const healthUrl = baseURL.replace(/\/$/, '') + '/api/mobile/health/';
-    
-    const response = await axios.get(healthUrl, {
-      timeout: timeout,
-      validateStatus: () => true, // Accept ANY status code
-    });
-    
-    // If we got ANY response, server is online
-    const latency = Date.now() - startTime;
-    updateConnectionQuality(latency, true);
-    return { connected: true, latency: latency };
-  } catch (error) {
-    // If we got a response object (even error), server is reachable
-    if (error.response) {
-      const latency = Date.now() - startTime;
-      updateConnectionQuality(latency, true);
-      return { connected: true, latency: latency };
-    }
-    
-    // Try alternative lightweight check
-    try {
-      const testUrl = baseURL.replace(/\/$/, '') + '/admin/';
-      await axios.get(testUrl, {
-        timeout: timeout,
-        validateStatus: () => true,
-      });
-      const latency = Date.now() - startTime;
-      updateConnectionQuality(latency, true);
-      return { connected: true, latency: latency };
-    } catch (altError) {
-      // If we got a response, server is online
-      if (altError.response) {
-        const latency = Date.now() - startTime;
-        updateConnectionQuality(latency, true);
-        return { connected: true, latency: latency };
-      }
-      
-      // Only mark as failed if we truly got no response
-      updateConnectionQuality(null, false);
-      return { connected: false };
-    }
+function recentlyOnline() {
+  return (
+    connectionState.isOnline &&
+    connectionState.quality !== 'offline' &&
+    connectionState.lastSuccess &&
+    Date.now() - connectionState.lastSuccess < RECENT_OK_MS
+  );
+}
+
+// Fast ping (no /admin fallbacks — those added seconds of delay)
+const quickConnectionTest = async (timeout = FAST_PING_TIMEOUT_MS) => {
+  const result = await pingServer(timeout);
+  if (result.connected) {
+    updateConnectionQuality(result.latency, true);
+  } else {
+    updateConnectionQuality(null, false);
   }
+  return result;
 };
 
-// Helper function to test API connectivity with health check endpoint
-const testConnection = async (maxAttempts = 2) => {
-  const baseURL = getBaseURL();
-  const startTime = Date.now();
-  
-  // Use quick test first (faster)
-  const quickResult = await quickConnectionTest(8000);
-  if (quickResult.connected) {
-    return {
-      connected: true,
-      url: baseURL,
-      latency: quickResult.latency,
-      quality: connectionState.quality
-    };
-  }
-  
-  // If quick test failed, try with more attempts
+const testConnection = async (maxAttempts = 1) => {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      // Try health check endpoint first (most reliable)
-      const healthUrl = baseURL.replace(/\/$/, '') + '/api/mobile/health/';
-      
-      try {
-        const response = await axios.get(healthUrl, {
-          timeout: 10000,
-          validateStatus: () => true, // Accept any status code
-        });
-        
-        const latency = Date.now() - startTime;
-        
-        // ANY response means server is online
-        updateConnectionQuality(latency, true);
-        return { 
-          connected: true, 
-          url: baseURL,
-          latency: latency,
-          quality: connectionState.quality,
-          serverTime: response.data?.server_time
-        };
-      } catch (healthError) {
-        // If we got a response, server is online
-        if (healthError.response) {
-          const latency = Date.now() - startTime;
-          updateConnectionQuality(latency, true);
-          return { connected: true, url: baseURL, latency: latency };
-        }
-        
-        // Try alternative endpoints
-        const testUrl = baseURL.replace(/\/$/, '') + '/api/mobile/';
-        
-        try {
-          const response = await axios.get(testUrl, {
-            timeout: 8000,
-            validateStatus: () => true,
-          });
-          
-          const latency = Date.now() - startTime;
-          updateConnectionQuality(latency, true);
-          return { connected: true, url: baseURL, latency: latency };
-        } catch (testError) {
-          // If we got a response, server is online
-          if (testError.response) {
-            const latency = Date.now() - startTime;
-            updateConnectionQuality(latency, true);
-            return { connected: true, url: baseURL, latency: latency };
-          }
-          
-          // Try Django admin as last resort
-          const adminUrl = baseURL.replace(/\/$/, '') + '/admin/';
-          try {
-            await axios.get(adminUrl, {
-              timeout: 8000,
-              validateStatus: () => true,
-            });
-            const latency = Date.now() - startTime;
-            updateConnectionQuality(latency, true);
-            return { connected: true, url: baseURL, latency: latency };
-          } catch (adminError) {
-            // If we got ANY response, server is online
-            if (adminError.response) {
-              const latency = Date.now() - startTime;
-              updateConnectionQuality(latency, true);
-              return { connected: true, url: baseURL, latency: latency };
-            }
-            
-            // Only mark as failed if truly no response
-            if (attempt < maxAttempts) {
-              await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-              continue;
-            }
-            updateConnectionQuality(null, false);
-            return { 
-              connected: false, 
-              url: baseURL,
-              error: 'Cannot reach server. Check:\n• Internet connection\n• Server is running\n• Server URL is correct'
-            };
-          }
-        }
-      }
-    } catch (error) {
-      // If we get ANY response (even 404/405/500), server is reachable
-      if (error.response) {
-        const latency = Date.now() - startTime;
-        updateConnectionQuality(latency, true);
-        return { connected: true, url: baseURL, latency: latency };
-      }
-      
-      // Network error - server unreachable
-      if (error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED' || !error.response) {
-        if (attempt < maxAttempts) {
-          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-          continue;
-        }
-        updateConnectionQuality(null, false);
-        return { 
-          connected: false, 
-          url: baseURL,
-          error: error.message || 'Network error. Please check your connection.'
-        };
-      }
-      
-      // Other errors - assume server is reachable
-      const latency = Date.now() - startTime;
-      updateConnectionQuality(latency, true);
-      return { connected: true, url: baseURL, latency: latency };
+    const result = await quickConnectionTest(FAST_PING_TIMEOUT_MS);
+    if (result.connected) {
+      return {
+        connected: true,
+        url: result.url,
+        latency: result.latency,
+        quality: connectionState.quality,
+      };
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 300 * attempt));
     }
   }
-  
-  // Only mark as failed if all attempts truly failed
+  const baseURL = await getEffectiveApiBase();
   updateConnectionQuality(null, false);
-  return { 
-    connected: false, 
+  return {
+    connected: false,
     url: baseURL,
-    error: 'Connection failed after multiple attempts'
+    error:
+      'Cannot reach server. Check internet, Funnel URL, and that BAGNOS is running.',
   };
 };
 
-// Separate connection monitoring tunnel - runs in background
-// ENHANCED: More aggressive monitoring with automatic reconnection
 const startConnectionMonitor = () => {
-  if (isMonitoring) return; // Already monitoring
-  
+  if (isMonitoring) return;
   isMonitoring = true;
-  
-  // Initial check - more aggressive
-  quickConnectionTest(5000).catch(() => {
-    // Silent fail for background monitoring
-  });
-  
-  // Set up interval for continuous monitoring with automatic reconnection
+
+  warmConnectionCaches()
+    .then(() => quickConnectionTest(FAST_PING_TIMEOUT_MS))
+    .catch(() => {});
+
   connectionMonitorInterval = setInterval(async () => {
     try {
-      const result = await quickConnectionTest(5000);
-      // If connection is good, update state optimistically
-      if (result && result.connected) {
+      const result = await quickConnectionTest(FAST_PING_TIMEOUT_MS);
+      if (result?.connected) {
         connectionState.isOnline = true;
-        connectionState.quality = result.quality || 'good';
       }
-    } catch (error) {
-      // If monitoring fails, try a more thorough connection test
-      if (connectionState.quality === 'offline' || !connectionState.isOnline) {
-        // Try full connection test when offline
-        try {
-          const fullTest = await testConnection(1);
-          if (fullTest.connected) {
-            connectionState.isOnline = true;
-            connectionState.quality = fullTest.quality || 'good';
-            connectionState.consecutiveFailures = 0;
-          }
-        } catch (fullTestError) {
-          // Still offline, but that's okay - will retry next interval
-        }
-      }
+    } catch {
+      // silent
     }
   }, MONITOR_INTERVAL);
 };
@@ -479,6 +322,7 @@ export const clearInMemorySession = () => { _inMemorySession = null; };
 export const triggerAutoLogout = async () => {
   // Clear all local session data
   clearInMemorySession();
+  invalidateSessionCache();
   await AsyncStorage.multiRemove(['memberData', 'sessionId', 'storedUsername', 'storedPin']);
   await AsyncStorage.setItem('explicitLogout', 'true');
   if (_logoutCallback) {
@@ -529,81 +373,50 @@ export const authService = {
     stopConnectionMonitor();
   },
 
-  async login(username, pin, retries = 5) {
+  async login(username, pin, retries = 2) {
     let lastError;
-    
-    // Validate input before making request
+
     if (!username || !username.trim()) {
       throw 'Username is required';
     }
-    
     if (!pin || !pin.trim()) {
       throw 'PIN is required';
     }
-    
     if (!/^\d{4}$/.test(pin)) {
       throw 'PIN must be exactly 4 digits';
     }
-    
-    // AUTOMATIC CONNECTION: Always try to establish connection first
-    // This ensures we're connected before attempting login
-    let connectionEstablished = false;
-    if (connectionState.quality === 'offline' || !connectionState.isOnline) {
-      console.log('Connection offline, attempting automatic connection...');
-      for (let connAttempt = 0; connAttempt < 3; connAttempt++) {
-        try {
-          const connResult = await testConnection(2);
-          if (connResult.connected) {
-            connectionEstablished = true;
-            console.log('Automatic connection successful!');
-            break;
-          }
-        } catch (error) {
-          console.log(`Connection attempt ${connAttempt + 1} failed, retrying...`);
-          // Wait before retry
-          await new Promise(resolve => setTimeout(resolve, 1000 * (connAttempt + 1)));
-        }
-      }
-    } else {
-      // Connection seems good, but verify it quickly
-      try {
-        await quickConnectionTest(3000);
-        connectionEstablished = true;
-      } catch (error) {
-        console.log('Quick connection check failed, will retry during login');
+
+    // Skip slow pre-flight if we already reached the server recently.
+    // Only ping once when we think we are offline.
+    if (!recentlyOnline()) {
+      const probe = await quickConnectionTest(FAST_PING_TIMEOUT_MS);
+      if (!probe.connected) {
+        // Still try login once — ping may fail while POST works; don't burn seconds retrying.
+        console.log('Pre-login ping failed; attempting login anyway');
       }
     }
-    
-    // Enhanced retry loop with automatic connection retry
+
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         const response = await api.post(API_ENDPOINTS.LOGIN, {
           username: username.trim(),
           pin: pin.trim(),
-        });
-        
-        // Check if response indicates success
+        }, { timeout: getTimeout() });
+
         if (response.data && response.data.success === true) {
-          // Store member data
           if (response.data.member) {
             await AsyncStorage.setItem('memberData', JSON.stringify(response.data.member));
           }
-          // Store session info if provided
           if (response.data.session_id) {
             await AsyncStorage.setItem('sessionId', response.data.session_id);
+            setCachedSessionId(response.data.session_id);
           }
-          // Store username and PIN for automatic login
           await AsyncStorage.setItem('storedUsername', username.trim());
           await AsyncStorage.setItem('storedPin', pin.trim());
-          // Mark session as alive in memory so cold-start detection works
           setInMemorySession(username.trim());
           return response.data;
         }
-        
-        // If login failed but we got a response, return structured error so the
-        // caller can display the correct message (do NOT throw — a plain string
-        // thrown here has no .response property and gets misidentified as a
-        // network error in the catch block below).
+
         return {
           success: false,
           error: response.data?.error || response.data?.message || 'Login failed',
@@ -612,24 +425,18 @@ export const authService = {
         };
       } catch (error) {
         lastError = error;
-        
-        // Handle specific error status codes
+
         if (error.response?.status === 400) {
-          // Bad request - validation error
           throw error.response?.data?.error || 'Invalid input. Please check your username and PIN.';
         }
-        
         if (error.response?.status === 401) {
-          // Unauthorized - invalid credentials; return full data so caller can read attempts_remaining
           return {
             success: false,
             error: error.response?.data?.error || 'Invalid username or PIN. Please try again.',
             attempts_remaining: error.response?.data?.attempts_remaining,
           };
         }
-
         if (error.response?.status === 403) {
-          // Forbidden - could be locked account or inactive
           const data = error.response?.data || {};
           return {
             success: false,
@@ -637,107 +444,37 @@ export const authService = {
             locked: data.locked || false,
           };
         }
-        
         if (error.response?.status === 404) {
-          // Not found - member doesn't exist
           throw error.response?.data?.error || 'User not found. Please check your username.';
         }
-        
         if (error.response?.status === 500) {
-          // Server error
           throw error.response?.data?.error || 'Server error. Please try again later.';
         }
-        
-        // Don't retry on client errors (4xx)
         if (error.response?.status >= 400 && error.response?.status < 500) {
           throw error.response?.data?.error || error.message || 'Login failed';
         }
-        
-        // AUTOMATIC RETRY: Retry on network errors or server errors (5xx)
-        if (attempt < retries && (error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED' || (error.response?.status >= 500))) {
-          console.log(`Login attempt ${attempt + 1} failed, automatically retrying...`);
-          
-          // AUTOMATIC RECONNECTION: Always try to reconnect before retry
-          if (error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED' || !error.response) {
-            console.log('Network error detected, attempting automatic reconnection...');
-            for (let reconnectAttempt = 0; reconnectAttempt < 2; reconnectAttempt++) {
-              try {
-                const reconnectResult = await testConnection(2);
-                if (reconnectResult.connected) {
-                  console.log('Automatic reconnection successful!');
-                  connectionEstablished = true;
-                  break;
-                }
-              } catch (reconnectError) {
-                console.log(`Reconnection attempt ${reconnectAttempt + 1} failed`);
-                // Wait before next reconnection attempt
-                await new Promise(resolve => setTimeout(resolve, 1000 * (reconnectAttempt + 1)));
-              }
-            }
-          }
-          
-          // Exponential backoff with jitter for retry delay
-          const backoffDelay = Math.min(1000 * Math.pow(2, attempt) + Math.random() * 500, 5000);
-          console.log(`Waiting ${Math.round(backoffDelay)}ms before retry...`);
-          await new Promise(resolve => setTimeout(resolve, backoffDelay));
+
+        if (
+          attempt < retries &&
+          (error.code === 'ERR_NETWORK' ||
+            error.code === 'ECONNABORTED' ||
+            error.response?.status >= 500)
+        ) {
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
           continue;
         }
-        
-        // Format error message
+
         if (error.response?.data?.error) {
           throw error.response.data.error;
         }
-        
         if (error.code === 'ERR_NETWORK' || !error.response) {
-          // Final attempt to establish connection
-          console.log('Final connection attempt before giving up...');
-          let finalConnectionAttempt = false;
-          for (let finalAttempt = 0; finalAttempt < 2; finalAttempt++) {
-            try {
-              const connectionTest = await testConnection(2);
-              if (connectionTest.connected) {
-                finalConnectionAttempt = true;
-                // If we got connection, retry login one more time
-                console.log('Connection established, retrying login...');
-                try {
-                  const retryResponse = await api.post(API_ENDPOINTS.LOGIN, {
-                    username: username.trim(),
-                    pin: pin.trim(),
-                  });
-                  if (retryResponse.data && retryResponse.data.success === true) {
-                    // Store member data
-                    if (retryResponse.data.member) {
-                      await AsyncStorage.setItem('memberData', JSON.stringify(retryResponse.data.member));
-                    }
-                    if (retryResponse.data.session_id) {
-                      await AsyncStorage.setItem('sessionId', retryResponse.data.session_id);
-                    }
-                    await AsyncStorage.setItem('storedUsername', username.trim());
-                    await AsyncStorage.setItem('storedPin', pin.trim());
-                    setInMemorySession(username.trim());
-                    return retryResponse.data;
-                  }
-                } catch (retryError) {
-                  // Retry login failed, continue to throw original error
-                }
-                break;
-              }
-            } catch (connError) {
-              // Continue to next attempt
-            }
-            await new Promise(resolve => setTimeout(resolve, 1000));
-          }
-          
-          if (!finalConnectionAttempt) {
-            throw `Cannot connect to server at ${getBaseURL()}\n\nPlease check:\n• Your internet connection\n• Server is running\n• Server URL is correct\n• Both devices are on same network (if using local IP)`;
-          }
-          throw 'Network error occurred. Please try again.';
+          const failedUrl = await getEffectiveApiBase();
+          throw `Cannot connect to server at ${failedUrl}\n\nCheck internet, Funnel URL, and that BAGNOS is running.`;
         }
-        
         throw error.message || 'Login failed. Please try again.';
       }
     }
-    
+
     throw lastError?.message || 'Login failed after multiple attempts';
   },
 
@@ -755,6 +492,7 @@ export const authService = {
     // Clear local session data
     await AsyncStorage.removeItem('memberData');
     await AsyncStorage.removeItem('sessionId');
+    invalidateSessionCache();
     // Keep storedPin and storedUsername so fingerprint login works after logout.
     // Set explicitLogout flag to prevent auto-login on next app open.
     await AsyncStorage.setItem('explicitLogout', 'true');
@@ -769,6 +507,7 @@ export const authService = {
   async clearSession() {
     await AsyncStorage.removeItem('memberData');
     await AsyncStorage.removeItem('sessionId');
+    invalidateSessionCache();
   },
 
   async getStoredMember() {
@@ -792,27 +531,13 @@ export const authService = {
         return { success: false, error: 'No stored credentials' };
       }
       
-      // AUTOMATIC CONNECTION: Ensure connection before auto-login
-      console.log('Auto-login: Checking connection first...');
-      if (connectionState.quality === 'offline' || !connectionState.isOnline) {
-        console.log('Auto-login: Connection offline, attempting automatic connection...');
-        for (let connAttempt = 0; connAttempt < 3; connAttempt++) {
-          try {
-            const connResult = await testConnection(2);
-            if (connResult.connected) {
-              console.log('Auto-login: Connection established!');
-              break;
-            }
-          } catch (error) {
-            console.log(`Auto-login: Connection attempt ${connAttempt + 1} failed`);
-            await new Promise(resolve => setTimeout(resolve, 1000 * (connAttempt + 1)));
-          }
-        }
+      // Fast path: only probe if we look offline
+      if (!recentlyOnline()) {
+        await quickConnectionTest(FAST_PING_TIMEOUT_MS);
       }
-      
-      // Attempt login with stored credentials (increased retries for auto-login)
+
       console.log('Auto-login: Attempting login with stored credentials...');
-      const result = await this.login(credentials.username, credentials.pin, 4);
+      const result = await this.login(credentials.username, credentials.pin, 2);
       console.log('Auto-login: Success!');
       return result;
     } catch (error) {
@@ -892,6 +617,57 @@ export const productService = {
       return response.data;
     }).catch(error => {
       throw error.response?.data?.error || error.message || 'Failed to load products';
+    });
+  },
+};
+
+export const loanService = {
+  async getLoans() {
+    return retryRequest(async () => {
+      const response = await api.get(API_ENDPOINTS.LOANS);
+      return response.data;
+    }).catch(error => {
+      throw error.response?.data?.error || error.message || 'Failed to load loans';
+    });
+  },
+
+  async getLoanDetail(loanId) {
+    return retryRequest(async () => {
+      const response = await api.get(API_ENDPOINTS.LOAN_DETAIL(loanId));
+      return response.data;
+    }).catch(error => {
+      throw error.response?.data?.error || error.message || 'Failed to load loan details';
+    });
+  },
+};
+
+export const savingsService = {
+  async getSavings() {
+    return retryRequest(async () => {
+      const response = await api.get(API_ENDPOINTS.SAVINGS);
+      return response.data;
+    }).catch(error => {
+      throw error.response?.data?.error || error.message || 'Failed to load savings';
+    });
+  },
+
+  async getSavingsDetail(accountId) {
+    return retryRequest(async () => {
+      const response = await api.get(API_ENDPOINTS.SAVINGS_DETAIL(accountId));
+      return response.data;
+    }).catch(error => {
+      throw error.response?.data?.error || error.message || 'Failed to load savings details';
+    });
+  },
+};
+
+export const shareCapitalService = {
+  async getShareCapital() {
+    return retryRequest(async () => {
+      const response = await api.get(API_ENDPOINTS.SHARE_CAPITAL);
+      return response.data;
+    }).catch(error => {
+      throw error.response?.data?.error || error.message || 'Failed to load share capital';
     });
   },
 };

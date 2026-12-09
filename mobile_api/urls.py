@@ -4,6 +4,7 @@ from . import views
 app_name = 'mobile_api'
 
 urlpatterns = [
+    path('ping/', views.ping, name='mobile_ping'),
     path('health/', views.health_check, name='health_check'),
     path('login/', views.mobile_login, name='mobile_login'),
     path('logout/', views.mobile_logout, name='mobile_logout'),
@@ -28,5 +29,13 @@ urlpatterns = [
     path('qr/regenerate/', views.regenerate_my_qr, name='regenerate_my_qr'),
     # Refund
     path('transactions/request-refund/', views.request_refund, name='request_refund'),
+    # Loans
+    path('loans/', views.member_loans, name='member_loans'),
+    path('loans/<uuid:loan_id>/', views.member_loan_detail, name='member_loan_detail'),
+    # Savings
+    path('savings/', views.member_savings, name='member_savings'),
+    path('savings/<uuid:account_id>/', views.member_savings_detail, name='member_savings_detail'),
+    # Share capital
+    path('share-capital/', views.member_share_capital, name='member_share_capital'),
 ]
 

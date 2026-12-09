@@ -1,6 +1,8 @@
 # Core framework
 Django>=5.1
 whitenoise>=6.6.0
+# Windows production WSGI server (selfhost/windows/start-server.ps1)
+waitress>=3.0.0
 
 # Django extensions
 djangorestframework>=3.16.1

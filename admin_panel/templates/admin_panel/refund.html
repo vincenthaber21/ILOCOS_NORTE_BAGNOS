@@ -24,29 +24,18 @@
             color: #fff;
             box-shadow: 0 10px 30px rgba(15,23,42,0.4);
         }
-        .refund-page-wrap {
-            padding: 20px;
-        }
-        .header-section {
+        .hero-card {
             background: var(--gradient);
-            color: white;
-            padding: 24px 30px;
-            border-radius: 16px;
-            margin-bottom: 24px;
-            box-shadow: 0 10px 30px rgba(15,23,42,0.2);
+            color: #fff;
+            border-radius: 24px;
+            padding: 32px;
+            box-shadow: 0 25px 55px rgba(15,23,42,0.35);
         }
-        .header-section h1 { font-size: 1.6rem; font-weight: 700; margin: 0; }
-        .back-link {
-            color: white; text-decoration: none;
-            display: inline-flex; align-items: center; gap: 6px;
-            margin-bottom: 12px; opacity: 0.9; font-size: 0.9rem;
-        }
-        .back-link:hover { opacity: 1; color: white; }
         .card-panel {
             background: #fff;
-            border-radius: 14px;
+            border-radius: 20px;
             padding: 24px;
-            box-shadow: 0 4px 20px rgba(15,23,42,0.08);
+            box-shadow: 0 15px 30px rgba(15,23,42,0.07);
             margin-bottom: 20px;
         }
         .search-wrapper { position: relative; }
@@ -275,15 +264,23 @@
 </head>
 <body>
 {% include 'admin_panel/partials/admin_top_navbar.html' %}
-<div class="refund-page-wrap">
-<div class="container-fluid" style="max-width:880px;">
-
-    <div class="header-section">
-        <a href="{% url 'user_choice' %}" class="back-link">
-            <i class="bi bi-arrow-left"></i> Back to Menu
-        </a>
-        <h1 style="display:flex;align-items:center;flex-wrap:wrap;gap:0.25rem;"><i class="bi bi-arrow-counterclockwise me-2"></i>Process Refund{% include 'admin_panel/partials/admin_role_badge.html' %}</h1>
-    </div>
+<main class="container-fluid px-4 py-5">
+    <section class="hero-card mb-4">
+      <div class="row align-items-center">
+        <div class="col-lg-8">
+          <p class="mb-2 text-uppercase fw-semibold" style="letter-spacing:0.2em;">Refund Management</p>
+          <h1 class="fw-bold mb-2">Process Refund{% include 'admin_panel/partials/admin_role_badge.html' %}</h1>
+          <p class="mb-0 lead text-white-50">
+            Search a sale, select items to refund, and issue refunds from this console.
+          </p>
+        </div>
+        <div class="col-lg-4 text-end">
+          <a href="{% url 'dashboard' %}" class="btn btn-light rounded-pill px-4">
+            <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+          </a>
+        </div>
+      </div>
+    </section>
 
     {% include 'admin_panel/partials/admin_main_nav.html' with nav_active='refunds' %}
 
@@ -424,8 +421,7 @@
     </div>
     {% endif %}
 
-</div>
-</div>
+</main>
 
 <!-- PIN Verification Modal -->
 <div class="pin-modal-overlay" id="pinModalOverlay">

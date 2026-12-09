@@ -705,12 +705,13 @@ const styles = StyleSheet.create({
   },
   brandSection: {
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 12,
+    marginBottom: 4,
   },
   brandLogo: {
-    width: 160,
-    height: 96,
-    marginBottom: 16,
+    width: 240,
+    height: 150,
+    marginBottom: 8,
     alignSelf: 'center',
   },
   usernameSection: {

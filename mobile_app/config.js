@@ -29,13 +29,11 @@
 //   Option 3: If deploying to cloud (Heroku, AWS, etc.):
 //     - Set PRODUCTION_URL to your cloud server URL (e.g., 'https://your-app.herokuapp.com')
 
-// Default configuration - UPDATE THIS!
-const LOCAL_IP = 'https://7m700w9b-8000.asse.devtunnels.ms'; // ⚠️ Your computer's IP address for development
-const PRODUCTION_URL = 'https://7m700w9b-8000.asse.devtunnels.ms'; // ⚠️ For APK: Use your server IP/domain here
-
-
-// const LOCAL_IP = 'https://*.trycloudflare.com'; // ⚠️ Your computer's IP address for development
-// const PRODUCTION_URL = 'https://*.trycloudflare.com'; // ⚠️ For APK: Use your server IP/domain here
+// Production APK + Expo Go → same BAGNOS site / DB as the website:
+//   https://cis-developer.tail5a8193.ts.net:8443/
+// (Tailscale Funnel :8443 → waitress on this PC). Rebuild APK after changing.
+const LOCAL_IP = 'https://cis-developer.tail5a8193.ts.net:8443';
+const PRODUCTION_URL = 'https://cis-developer.tail5a8193.ts.net:8443';
 
 
 // Examples:
@@ -115,28 +113,38 @@ export const getProductionUrl = () => normalizedProduction;
 // Validate current API base URL
 export const isApiUrlValid = () => validateUrl(API_BASE_URL);
 
+// Relative paths — axios baseURL is resolved per request (config.js or Settings override).
 export const API_ENDPOINTS = {
-  HEALTH: `${API_BASE_URL}/api/mobile/health/`,
-  LOGIN: `${API_BASE_URL}/api/mobile/login/`,
-  LOGOUT: `${API_BASE_URL}/api/mobile/logout/`,
-  ACCOUNT_INFO: `${API_BASE_URL}/api/mobile/account/`,
-  ACCOUNT_SUMMARY: `${API_BASE_URL}/api/mobile/account/summary/`,
-  TRANSACTIONS: `${API_BASE_URL}/api/mobile/transactions/`,
-  BALANCE_TRANSACTIONS: `${API_BASE_URL}/api/mobile/balance-transactions/`,
-  SEARCH_MEMBER: `${API_BASE_URL}/api/mobile/search-member/`,
-  REQUEST_TRANSFER_OTP: `${API_BASE_URL}/api/mobile/fund-transfer/request-otp/`,
-  VERIFY_TRANSFER_OTP: `${API_BASE_URL}/api/mobile/fund-transfer/verify-otp/`,
-  REQUEST_BIOMETRIC_OTP: `${API_BASE_URL}/api/mobile/biometric/request-otp/`,
-  VERIFY_BIOMETRIC_OTP: `${API_BASE_URL}/api/mobile/biometric/verify-otp/`,
-  PRODUCTS: `${API_BASE_URL}/api/mobile/products/`,
-  ADMIN_IMPORTANT_DETAILS: `${API_BASE_URL}/api/mobile/admin/important-details/`,
-  ADMIN_CHECKOUT_QUEUE_STATUS: `${API_BASE_URL}/api/mobile/admin/checkout-queue-status/`,
-  ADMIN_OPERATIONAL_WATCHLIST: `${API_BASE_URL}/api/mobile/admin/operational-watchlist/`,
+  PING: `/api/mobile/ping/`,
+  HEALTH: `/api/mobile/health/`,
+  LOGIN: `/api/mobile/login/`,
+  LOGOUT: `/api/mobile/logout/`,
+  ACCOUNT_INFO: `/api/mobile/account/`,
+  ACCOUNT_SUMMARY: `/api/mobile/account/summary/`,
+  TRANSACTIONS: `/api/mobile/transactions/`,
+  BALANCE_TRANSACTIONS: `/api/mobile/balance-transactions/`,
+  SEARCH_MEMBER: `/api/mobile/search-member/`,
+  REQUEST_TRANSFER_OTP: `/api/mobile/fund-transfer/request-otp/`,
+  VERIFY_TRANSFER_OTP: `/api/mobile/fund-transfer/verify-otp/`,
+  REQUEST_BIOMETRIC_OTP: `/api/mobile/biometric/request-otp/`,
+  VERIFY_BIOMETRIC_OTP: `/api/mobile/biometric/verify-otp/`,
+  PRODUCTS: `/api/mobile/products/`,
+  ADMIN_IMPORTANT_DETAILS: `/api/mobile/admin/important-details/`,
+  ADMIN_CHECKOUT_QUEUE_STATUS: `/api/mobile/admin/checkout-queue-status/`,
+  ADMIN_OPERATIONAL_WATCHLIST: `/api/mobile/admin/operational-watchlist/`,
   // QR Transfer
-  QR_MY_CODE: `${API_BASE_URL}/api/mobile/qr/my-code/`,
-  QR_SCAN: `${API_BASE_URL}/api/mobile/qr/scan/`,
-  QR_REGENERATE: `${API_BASE_URL}/api/mobile/qr/regenerate/`,
+  QR_MY_CODE: `/api/mobile/qr/my-code/`,
+  QR_SCAN: `/api/mobile/qr/scan/`,
+  QR_REGENERATE: `/api/mobile/qr/regenerate/`,
   // Refund
-  REQUEST_REFUND: `${API_BASE_URL}/api/mobile/transactions/request-refund/`,
+  REQUEST_REFUND: `/api/mobile/transactions/request-refund/`,
+  // Loans
+  LOANS: `/api/mobile/loans/`,
+  LOAN_DETAIL: (loanId) => `/api/mobile/loans/${loanId}/`,
+  // Savings
+  SAVINGS: `/api/mobile/savings/`,
+  SAVINGS_DETAIL: (accountId) => `/api/mobile/savings/${accountId}/`,
+  // Share capital
+  SHARE_CAPITAL: `/api/mobile/share-capital/`,
 };
 

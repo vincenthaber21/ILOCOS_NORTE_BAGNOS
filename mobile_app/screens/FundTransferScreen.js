@@ -248,7 +248,8 @@ export default function FundTransferScreen({ navigation }) {
     let uri;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        // SDK 58: MediaType string form (MediaTypeOptions is deprecated)
+        mediaTypes: ['images'],
         allowsEditing: false,
         quality: 1,
       });

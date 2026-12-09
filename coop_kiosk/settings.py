@@ -67,9 +67,13 @@ from helper.settings_helper import (
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
+# Prefer DJANGO_SECRET_KEY; SECRET_KEY is accepted for selfhost/.env compatibility.
 SECRET_KEY = os.environ.get(
     'DJANGO_SECRET_KEY',
-    os.environ.get('SESSION_SECRET', 'django-insecure-7oua%&pbjg344oj597*jt@8avam@_w32=89jm9^uj5k^2y#0g!'),
+    os.environ.get(
+        'SECRET_KEY',
+        os.environ.get('SESSION_SECRET', 'django-insecure-7oua%&pbjg344oj597*jt@8avam@_w32=89jm9^uj5k^2y#0g!'),
+    ),
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -299,6 +303,13 @@ globals().update(get_secure_csrf_settings())
 globals().update(get_security_middleware_settings())
 if not IS_PRODUCTION:
     SECURE_SSL_REDIRECT = False  # Override: no HTTPS redirect in development
+# Tailscale Funnel / reverse proxies terminate TLS; do not redirect plain local probes.
+if os.environ.get('SECURE_SSL_REDIRECT', '').lower() in ('0', 'false', 'no'):
+    SECURE_SSL_REDIRECT = False
+# Trust Host / Proto from Funnel (or any local reverse proxy)
+USE_X_FORWARDED_HOST = os.environ.get(
+    'USE_X_FORWARDED_HOST', 'True' if IS_PRODUCTION else 'False'
+).lower() in ('1', 'true', 'yes')
 USE_TZ = True
 
 # Static files — WhiteNoise serves /static/ when DEBUG=False (PythonAnywhere, etc.)

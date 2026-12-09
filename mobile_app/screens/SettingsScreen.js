@@ -21,8 +21,7 @@ import { authService, accountService, fundTransferService, connectionService } f
 import { colors } from '../constants/colors';
 import { API_BASE_URL } from '../config';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-
-const CUSTOM_SERVER_KEY = 'customServerUrl';
+import { CUSTOM_SERVER_KEY, invalidateApiBaseCache } from '../utils/apiBase';
 
 const toErrStr = (err) => {
   if (!err) return '';
@@ -264,11 +263,12 @@ export default function SettingsScreen({ navigation }) {
       return;
     }
     await AsyncStorage.setItem(CUSTOM_SERVER_KEY, trimmed);
+    invalidateApiBaseCache(trimmed);
     setServerUrl(trimmed);
     setEditingUrl(false);
     Alert.alert(
       'Saved',
-      'Server URL updated. Restart the app for changes to take full effect.',
+      'Server URL updated. New requests will use this address immediately.',
       [{ text: 'OK' }]
     );
   };
@@ -284,6 +284,7 @@ export default function SettingsScreen({ navigation }) {
           style: 'destructive',
           onPress: async () => {
             await AsyncStorage.removeItem(CUSTOM_SERVER_KEY);
+            invalidateApiBaseCache(API_BASE_URL);
             setServerUrl(API_BASE_URL);
             setCustomUrl(API_BASE_URL);
             setEditingUrl(false);

@@ -28,7 +28,7 @@ module.exports = {
   expo: {
     name: readGeneratedBrandName(),
     slug: "coop-kiosk-mobile",
-    version: "1.0.2",
+    version: "1.0.4",
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "light",
@@ -56,12 +56,6 @@ module.exports = {
         backgroundColor: "#ED1C24"
       },
       package: "com.coopkiosk.mobile",
-      // CRITICAL: Allow HTTP (cleartext) traffic for local network connections
-      usesCleartextTraffic: true,
-      // Network security config to allow HTTP connections
-      networkSecurityConfig: {
-        cleartextTrafficPermitted: true
-      },
       permissions: ["CAMERA"],
     },
     web: {
@@ -73,7 +67,39 @@ module.exports = {
     runtimeVersion: {
       policy: "appVersion"
     },
+    plugins: [
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          android: {
+            // Allow HTTP for LAN/dev; production API is HTTPS Funnel.
+            usesCleartextTraffic: true,
+            // SDK 58 enables R8 minify by default; keep off until ProGuard rules are tuned.
+            enableMinifyInReleaseBuilds: false,
+          },
+        },
+      ],
+      [
+        "expo-camera",
+        {
+          cameraPermission:
+            "Camera access is required to scan member QR codes for fund transfers.",
+        },
+      ],
+      [
+        "expo-image-picker",
+        {
+          photosPermission:
+            "Photo library access lets you pick an image of a QR code to select a transfer recipient.",
+        },
+      ],
+      "expo-local-authentication",
+    ],
     extra: {
+      // Baked into release APK — must match config.js PRODUCTION_URL / website.
+      apiBaseUrl: "https://cis-developer.tail5a8193.ts.net:8443",
       eas: {
         projectId: "4a9bc73a-f026-4cbd-a850-2a6dccbc0222"
       }

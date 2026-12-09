@@ -557,11 +557,15 @@ def get_cors_settings() -> Dict[str, Any]:
         ],
         'CORS_ALLOW_HEADERS': [
             'accept', 'accept-encoding', 'authorization', 'content-type',
-            'dnt', 'origin', 'user-agent', 'x-csrftoken', 'x-requested-with'
+            'cookie', 'dnt', 'origin', 'user-agent', 'x-csrftoken', 'x-requested-with'
         ],
     }
-    
-    if not is_production and not cors_origins:
+
+    # Opt-in (self-host / Cloudflare): reflect Origin for Expo Go + mobile clients
+    allow_all = os.environ.get('CORS_ALLOW_ALL_ORIGINS', '').lower() in (
+        '1', 'true', 'yes', 'on'
+    )
+    if allow_all or (not is_production and not cors_origins):
         settings['CORS_ALLOW_ALL_ORIGINS'] = True
     
     return settings
@@ -573,6 +577,10 @@ def get_cors_settings() -> Dict[str, Any]:
 def get_rate_limiting_settings() -> Dict[str, Any]:
     """
     Get rate limiting configuration for API protection.
+
+    Rates are intentionally high for Tailscale Funnel / Expo Go:
+    the mobile app polls /api/mobile/ping/ every ~30s, and Funnel can
+    make many clients share one apparent IP — 100/day exhausts in minutes.
     """
     return {
         'REST_FRAMEWORK': {
@@ -581,10 +589,11 @@ def get_rate_limiting_settings() -> Dict[str, Any]:
                 'rest_framework.throttling.UserRateThrottle',
             ],
             'DEFAULT_THROTTLE_RATES': {
-                'anon': '100/day',      # Anonymous users
-                'user': '1000/day',     # Authenticated users
-                'mobile': '500/hour',   # Mobile API users
-                'login': '10/minute',   # Login attempts
+                # Was 100/day — burned by mobile ping monitor + shared Funnel IP
+                'anon': '20000/day',
+                'user': '50000/day',
+                'mobile': '5000/hour',
+                'login': '30/minute',
             },
         }
     }

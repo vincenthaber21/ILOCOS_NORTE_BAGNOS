@@ -4,11 +4,14 @@ node_modules/
 .metro/
 node_modules/.cache/
 dist/
+android/
+android-signing/
 npm-debug.*
 *.jks
 *.p8
 *.p12
 *.key
+*.keystore
 *.mobileprovision
 *.orig.*
 web-build/

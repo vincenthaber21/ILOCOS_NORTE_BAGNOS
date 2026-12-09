@@ -33,6 +33,13 @@ env.bak/
 venv.bak/
 .pythonlibs/
 
+# Self-host (Windows Tailscale Funnel)
+selfhost/.env
+selfhost/logs/
+selfhost/backups/
+selfhost/data.json
+
+
 # IDE
 .vscode/
 .idea/

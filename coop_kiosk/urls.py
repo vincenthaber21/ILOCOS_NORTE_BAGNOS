@@ -15,11 +15,14 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
 from django.conf import settings
 from django.conf.urls.static import static
+from django.db import connection
+from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.generic import RedirectView
+from django.views.static import serve as static_serve
 from kiosk import views as kiosk_views
 from admin_panel import views as admin_panel_views
 from admin_panel.data_transfer_views import get_data_transfer_urls
@@ -36,7 +39,18 @@ def catchall_404(request, **kwargs):
     """Wrapper function for catch-all route that accepts any path parameter"""
     return handler404(request)
 
+
+def health(request):
+    """Liveness check used by selfhost setup / uptime monitors."""
+    try:
+        connection.ensure_connection()
+        return JsonResponse({'status': 'ok'})
+    except Exception as exc:
+        return JsonResponse({'status': 'error', 'detail': str(exc)}, status=503)
+
+
 urlpatterns = [
+    path('health/', health, name='health'),
     # Custom admin URLs must come before admin.site.urls to take precedence
     path('admin/login/', admin_panel_views.redirect_to_root_login, name='admin_login'),
     path('admin/logout/', admin_panel_views.admin_logout, name='admin_logout'),
@@ -234,12 +248,21 @@ urlpatterns = [
     path('dashboard/loans/steps/', include('loans.urls')),
 ]
 
+# Serve uploads in production selfhost (waitress has no separate media server).
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     # Catch-all route for 404 errors in DEBUG mode
     # This ensures custom 404.html is shown even when DEBUG=True
     urlpatterns += [
         path('<path:path>', catchall_404, name='404_catchall'),
+    ]
+else:
+    urlpatterns += [
+        re_path(
+            r'^media/(?P<path>.*)$',
+            static_serve,
+            {'document_root': settings.MEDIA_ROOT},
+        ),
     ]
 
 # Custom 404 handler - Django will automatically use this

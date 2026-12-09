@@ -1,0 +1,5 @@
+.env
+backups/
+logs/
+# Exported data from your laptop's SQLite DB (contains personal data + password hashes)
+data.json

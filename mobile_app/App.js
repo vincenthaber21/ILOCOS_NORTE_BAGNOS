@@ -4,21 +4,40 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, View, Text, Image, ActivityIndicator, StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, accountService, setLogoutCallback, getInMemorySession } from './services/api';
 import { fetchStoreBrandAssets } from './utils/storeBrand';
+import { migrateStaleCustomServerUrl, warmConnectionCaches } from './utils/apiBase';
 
 import LoginScreen from './screens/LoginScreen';
 import HomeScreen from './screens/HomeScreen';
 import TransactionsScreen from './screens/TransactionsScreen';
 import FundTransferScreen from './screens/FundTransferScreen';
+import OthersScreen from './screens/OthersScreen';
+import LoansScreen from './screens/LoansScreen';
+import SavingsScreen from './screens/SavingsScreen';
+import ShareCapitalScreen from './screens/ShareCapitalScreen';
 import ProductsScreen from './screens/ProductsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import AdminOverviewScreen from './screens/AdminOverviewScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const OthersStack = createNativeStackNavigator();
+
+function OthersStackNavigator() {
+  return (
+    <OthersStack.Navigator screenOptions={{ headerShown: false }}>
+      <OthersStack.Screen name="OthersHome" component={OthersScreen} />
+      <OthersStack.Screen name="Loans" component={LoansScreen} />
+      <OthersStack.Screen name="Savings" component={SavingsScreen} />
+      <OthersStack.Screen name="ShareCapital" component={ShareCapitalScreen} />
+    </OthersStack.Navigator>
+  );
+}
 
 function MainTabs() {
   const [isAdmin, setIsAdmin] = useState(false);
@@ -52,6 +71,8 @@ function MainTabs() {
             iconName = focused ? 'swap-horizontal' : 'swap-horizontal-outline';
           } else if (route.name === 'Transactions') {
             iconName = focused ? 'receipt' : 'receipt-outline';
+          } else if (route.name === 'Others') {
+            iconName = focused ? 'grid' : 'grid-outline';
           } else if (route.name === 'Products') {
             iconName = focused ? 'pricetag' : 'pricetag-outline';
           } else if (route.name === 'Admin') {
@@ -89,6 +110,24 @@ function MainTabs() {
         }}
       />
       <Tab.Screen
+        name="Others"
+        component={OthersStackNavigator}
+        options={{
+          tabBarLabel: 'Others',
+        }}
+        listeners={({ navigation }) => ({
+          tabPress: (e) => {
+            // Always return to the Others hub when the tab is pressed
+            const state = navigation.getState();
+            const othersRoute = state.routes.find((r) => r.name === 'Others');
+            if (othersRoute?.state?.index > 0) {
+              e.preventDefault();
+              navigation.navigate('Others', { screen: 'OthersHome' });
+            }
+          },
+        })}
+      />
+      <Tab.Screen
         name="Products"
         component={ProductsScreen}
         options={{
@@ -123,7 +162,12 @@ export default function App() {
   const appState = useRef(AppState.currentState);
 
   useEffect(() => {
-    checkAuth();
+    (async () => {
+      // Drop dead Dev Tunnel / old custom URLs; warm URL+session caches for fast API calls
+      await migrateStaleCustomServerUrl();
+      await warmConnectionCaches();
+      await checkAuth();
+    })();
 
     // Register auto-logout callback: called by the 401 interceptor or
     // triggerAutoLogout() whenever the session becomes invalid.
@@ -206,40 +250,48 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <View style={bootStyles.wrap}>
-        <StatusBar style="dark" />
-        {bootBrand.logoUrl ? (
-          <Image
-            source={{ uri: bootBrand.logoUrl }}
-            style={bootStyles.logo}
-            resizeMode="contain"
-            accessibilityRole="image"
-            accessibilityLabel="Store logo"
-          />
-        ) : null}
-        {bootBrand.systemName ? (
-          <View style={bootStyles.titleWrap}>
-            <Text style={bootStyles.title} numberOfLines={4}>
-              {bootBrand.systemName}
-            </Text>
+      <SafeAreaProvider>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <View style={bootStyles.wrap}>
+            <StatusBar style="dark" />
+            {bootBrand.logoUrl ? (
+              <Image
+                source={{ uri: bootBrand.logoUrl }}
+                style={bootStyles.logo}
+                resizeMode="contain"
+                accessibilityRole="image"
+                accessibilityLabel="Store logo"
+              />
+            ) : null}
+            {bootBrand.systemName ? (
+              <View style={bootStyles.titleWrap}>
+                <Text style={bootStyles.title} numberOfLines={4}>
+                  {bootBrand.systemName}
+                </Text>
+              </View>
+            ) : null}
+            <ActivityIndicator style={bootStyles.spinner} color="#ED1C24" />
           </View>
-        ) : null}
-        <ActivityIndicator style={bootStyles.spinner} color="#ED1C24" />
-      </View>
+        </GestureHandlerRootView>
+      </SafeAreaProvider>
     );
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
-      <StatusBar style="auto" />
-      <Stack.Navigator 
-        screenOptions={{ headerShown: false }}
-        initialRouteName={isAuthenticated ? "Main" : "Login"}
-      >
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="Main" component={MainTabs} />
-      </Stack.Navigator>
-    </NavigationContainer>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <NavigationContainer ref={navigationRef}>
+          <StatusBar style="auto" />
+          <Stack.Navigator
+            screenOptions={{ headerShown: false }}
+            initialRouteName={isAuthenticated ? "Main" : "Login"}
+          >
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Main" component={MainTabs} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 

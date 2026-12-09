@@ -150,3 +150,8 @@ fix this
 
 
 fix the if i login the cahier and i buy item and http://127.0.0.1:8000/kiosk/ and i search Search Member stil the sales is in the cahier 
+
+
+
+cd "c:\Users\cisnl\Desktop\SYSTEMS HABER\DTI SYSTEM\ILOCOS_NORTE_BAGNOS\mobile_app"
+.\build-apk.ps1

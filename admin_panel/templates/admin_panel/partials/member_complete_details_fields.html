@@ -1,8 +1,13 @@
-{# Shared complete-detail fields for Add / Edit member modals.
-   Expects: id_prefix (e.g. adminAdd or member) #}
+{% comment %}
+Shared complete-detail fields for Add / Edit member modals.
+Expects: id_prefix (e.g. adminAdd or member)
+{% endcomment %}
 {% with p=id_prefix %}
             <div class="member-form-section">
-              <div class="member-form-section-title">Personal &amp; address</div>
+              <div class="member-form-section-title">
+                <span class="section-icon" aria-hidden="true"><i class="bi bi-geo-alt-fill"></i></span>
+                Personal &amp; address
+              </div>
               <div class="row g-3">
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}DateOfBirth">Date of birth</label>
@@ -38,7 +43,7 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}Religion">Religion</label>
-                  <input type="text" class="form-control" id="{{ p }}Religion">
+                  <input type="text" class="form-control" id="{{ p }}Religion" placeholder="Optional">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}EducationalAttainment">Educational attainment</label>
@@ -46,25 +51,28 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}Occupation">Occupation</label>
-                  <input type="text" class="form-control" id="{{ p }}Occupation">
+                  <input type="text" class="form-control" id="{{ p }}Occupation" placeholder="Optional">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}Barangay">Barangay</label>
-                  <input type="text" class="form-control" id="{{ p }}Barangay">
+                  <input type="text" class="form-control" id="{{ p }}Barangay" placeholder="Barangay">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}Municipality">Municipality</label>
-                  <input type="text" class="form-control" id="{{ p }}Municipality">
+                  <input type="text" class="form-control" id="{{ p }}Municipality" placeholder="Municipality / city">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}Province">Province</label>
-                  <input type="text" class="form-control" id="{{ p }}Province">
+                  <input type="text" class="form-control" id="{{ p }}Province" placeholder="Province">
                 </div>
               </div>
             </div>
 
             <div class="member-form-section">
-              <div class="member-form-section-title">Membership / RSBSA</div>
+              <div class="member-form-section-title">
+                <span class="section-icon" aria-hidden="true"><i class="bi bi-building"></i></span>
+                Membership / RSBSA
+              </div>
               <div class="row g-3">
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}CoopType">Type</label>
@@ -72,7 +80,7 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}Area">Area</label>
-                  <input type="text" class="form-control" id="{{ p }}Area">
+                  <input type="text" class="form-control" id="{{ p }}Area" placeholder="Service area">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}MembershipStatus">Status</label>
@@ -87,19 +95,19 @@
                 </div>
                 <div class="col-md-6">
                   <label class="form-label" for="{{ p }}Location">Location</label>
-                  <input type="text" class="form-control" id="{{ p }}Location">
+                  <input type="text" class="form-control" id="{{ p }}Location" placeholder="Membership location">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label" for="{{ p }}RsbsaNumber">RSBSA number</label>
-                  <input type="text" class="form-control" id="{{ p }}RsbsaNumber">
+                  <input type="text" class="form-control" id="{{ p }}RsbsaNumber" placeholder="RSBSA ID / number">
                 </div>
                 <div class="col-12">
                   <label class="form-label" for="{{ p }}RsbsaRemarks">Remarks (RSBSA)</label>
                   <textarea class="form-control" id="{{ p }}RsbsaRemarks" rows="2" placeholder="Optional RSBSA remarks"></textarea>
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label" for="{{ p }}IncomeSources">Sources</label>
-                  <input type="text" class="form-control" id="{{ p }}IncomeSources" placeholder="Income sources">
+                  <label class="form-label" for="{{ p }}IncomeSources">Sources of income</label>
+                  <input type="text" class="form-control" id="{{ p }}IncomeSources" placeholder="e.g. Farming, business">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label" for="{{ p }}AnnualIncome">Annual income</label>
@@ -110,27 +118,33 @@
                 </div>
                 <div class="col-12">
                   <label class="form-label" for="{{ p }}OtherAssets">Other assets</label>
-                  <textarea class="form-control" id="{{ p }}OtherAssets" rows="2"></textarea>
+                  <textarea class="form-control" id="{{ p }}OtherAssets" rows="2" placeholder="Optional assets / properties"></textarea>
                 </div>
               </div>
             </div>
 
             <div class="member-form-section">
-              <div class="member-form-section-title">Spouse / live-in partner</div>
+              <div class="member-form-section-title">
+                <span class="section-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+                Spouse / live-in partner
+              </div>
               <div class="row g-3">
                 <div class="col-md-6">
                   <label class="form-label" for="{{ p }}SpouseName">Name of spouse / live-in partner</label>
-                  <input type="text" class="form-control" id="{{ p }}SpouseName">
+                  <input type="text" class="form-control" id="{{ p }}SpouseName" placeholder="Full name">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label" for="{{ p }}SpouseOccupation">Occupation</label>
-                  <input type="text" class="form-control" id="{{ p }}SpouseOccupation">
+                  <input type="text" class="form-control" id="{{ p }}SpouseOccupation" placeholder="Optional">
                 </div>
               </div>
             </div>
 
             <div class="member-form-section">
-              <div class="member-form-section-title">Acceptance &amp; capital</div>
+              <div class="member-form-section-title">
+                <span class="section-icon" aria-hidden="true"><i class="bi bi-award"></i></span>
+                Acceptance &amp; capital
+              </div>
               <div class="row g-3">
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}DateOfPmes">Date of PMES</label>
@@ -138,7 +152,7 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}ResolutionNumber">Res. No.</label>
-                  <input type="text" class="form-control" id="{{ p }}ResolutionNumber">
+                  <input type="text" class="form-control" id="{{ p }}ResolutionNumber" placeholder="Board resolution no.">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}DateAccepted">Date accepted</label>
@@ -146,7 +160,7 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}OrNumber">OR number</label>
-                  <input type="text" class="form-control" id="{{ p }}OrNumber">
+                  <input type="text" class="form-control" id="{{ p }}OrNumber" placeholder="Official receipt no.">
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="{{ p }}InitialCapitalPaidUp">Initial capital paid-up</label>
@@ -161,7 +175,7 @@
                 </div>
                 <div class="col-md-6">
                   <label class="form-label" for="{{ p }}MfCenter">MF Center</label>
-                  <input type="text" class="form-control" id="{{ p }}MfCenter">
+                  <input type="text" class="form-control" id="{{ p }}MfCenter" placeholder="Microfinance center">
                 </div>
               </div>
             </div>
